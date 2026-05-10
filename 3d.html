@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>3D Realistik Qiyin O'yin</title>
+    <style>
+        body { 
+            margin: 0; 
+            overflow: hidden; 
+            background-color: #87CEEB; /* Osmon rangi */
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            touch-action: none;
+        }
+        #ui { 
+            position: absolute; 
+            top: 20px; 
+            left: 20px; 
+            color: white; 
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.8); 
+            z-index: 10;
+        }
+        .score { 
+            font-size: 28px; 
+            font-weight: bold; 
+        }
+        
+        /* Ekranlar */
+        .screen {
+            position: absolute; 
+            top: 0; 
+            left: 0; 
+            width: 100%; 
+            height: 100%; 
+            background: rgba(20, 25, 30, 0.85); 
+            display: flex; 
+            flex-direction: column; 
+            justify-content: center; 
+            align-items: center; 
+            color: white; 
+            z-index: 20;
+            backdrop-filter: blur(5px);
+        }
+
+        #game-over { display: none; }
+
+        h1 { 
+            font-size: 48px; 
+            margin-bottom: 10px; 
+            text-transform: uppercase;
+            text-shadow: 0 4px 10px rgba(0,0,0,0.5);
+            color: #E2E8F0;
+        }
+
+        p { 
+            font-size: 20px; 
+            margin-bottom: 30px; 
+            text-align: center;
+            max-width: 80%;
+            color: #CBD5E1;
+            line-height: 1.6;
+        }
+
+        button { 
+            padding: 15px 40px; 
+            font-size: 22px; 
+            cursor: pointer; 
+            background: #F1F5F9; 
+            color: #0F172A; 
+            border: none; 
+            border-radius: 8px; 
+            font-weight: bold;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+            transition: transform 0.2s;
+        }
+
+        button:hover {
+            transform: scale(1.05);
+            background: #ffffff;
+        }
+
+        .controls-info {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .ctrl-box {
+            background: rgba(255,255,255,0.1);
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid rgba(255,255,255,0.2);
+            text-align: center;
+            min-width: 150px;
+        }
+        
+        .ctrl-box b {
+            display: block;
+            margin-bottom: 5px;
+            color: #38BDF8;
+        }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        <div class="score">Vaqt: <span id="time">0.0</span>s</div>
+    </div>
+    
+    <div id="start-screen" class="screen">
+        <h1>Realistik 3D Rush</h1>
+        <p>Neon emas, hayotiy ranglar va murakkab shakllar! To'siqlardan qoching, chunki o'yin tez qiyinlashadi.</p>
+        
+        <div class="controls-info">
+            <div class="ctrl-box">
+                <b>Kompyuterda</b>
+                A/D - Yonlarga<br>Space - Sakrash
+            </div>
+            <div class="ctrl-box">
+                <b>Telefonda</b>
+                Suriish - Yonlarga<br>Tepaga surish - Sakrash
+            </div>
+        </div>
+
+        <button id="start-btn">Boshlash</button>
+    </div>
+
+    <div id="game-over" class="screen">
+        <h1>Avariya!</h1>
+        <p>Siz <span id="final-time" style="color: #38BDF8; font-weight: bold; font-size: 28px;">0.0</span> soniya yashab qoldingiz.</p>
+        <button id="restart-btn">Qayta boshlash</button>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        // Sahnani sozlash
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x87CEEB); // Osmon rangi
+        scene.fog = new THREE.Fog(0x87CEEB, 30, 150);
+
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 200);
+        
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        document.body.appendChild(renderer.domElement);
+
+        // Yorug'lik (Quyosh nuri kabi realistik)
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+        scene.add(ambientLight);
+
+        const dirLight = new THREE.DirectionalLight(0xfff4e5, 1.0); // Sal sarg'ish quyosh nuri
+        dirLight.position.set(-30, 60, 20);
+        dirLight.castShadow = true;
+        dirLight.shadow.camera.left = -60;
+        dirLight.shadow.camera.right = 60;
+        dirLight.shadow.camera.top = 60;
+        dirLight.shadow.camera.bottom = -60;
+        dirLight.shadow.mapSize.width = 2048;
+        dirLight.shadow.mapSize.height = 2048;
+        scene.add(dirLight);
+
+        // Yer (Beton/Asfalt rangi)
+        const groundGeo = new THREE.PlaneGeometry(120, 1500);
+        const groundMat = new THREE.MeshStandardMaterial({ 
+            color: 0x555555, 
+            roughness: 0.9,
+            metalness: 0.1
+        });
+        const ground = new THREE.Mesh(groundGeo, groundMat);
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        // O'yinchi (Murakkab shakl - kemaga o'xshash Icosahedron)
+        const playerGeo = new THREE.IcosahedronGeometry(1.2, 0); // 0 ta detail, qirrali shakl
+        // Yashil metalik kema rangi
+        const playerMat = new THREE.MeshStandardMaterial({ 
+            color: 0x2E8B57, 
+            roughness: 0.3, 
+            metalness: 0.8,
+            flatShading: true
+        });
+        const player = new THREE.Mesh(playerGeo, playerMat);
+        player.castShadow = true;
+        player.position.y = 1.2;
+        scene.add(player);
+
+        // Orqadan kuzatish
+        camera.position.set(0, 6, 12);
+        camera.lookAt(0, 2, 0);
+
+        // Dushmanlar (To'siqlar)
+        const obstacles = [];
+        // Murakkab shakllar
+        const obstacleGeometries = [
+            new THREE.TorusKnotGeometry(1.5, 0.5, 64, 12), // Tugun
+            new THREE.DodecahedronGeometry(2, 0),          // 12 qirrali
+            new THREE.OctahedronGeometry(2.2, 0),          // 8 qirrali
+            new THREE.CylinderGeometry(1.5, 1.5, 4, 16)    // Silindr ustun
+        ];
+        
+        // Hayotiy ranglar materiallari (Zang, beton, tosh, xira qizil)
+        const obstacleMaterials = [
+            new THREE.MeshStandardMaterial({ color: 0x8B4513, roughness: 0.9, metalness: 0.1, flatShading: true }), // Jigarrang/Tuproq
+            new THREE.MeshStandardMaterial({ color: 0x4A4A4A, roughness: 0.8, metalness: 0.3, flatShading: true }), // To'q kulrang
+            new THREE.MeshStandardMaterial({ color: 0x800000, roughness: 0.7, metalness: 0.5, flatShading: true }), // To'q qizil
+            new THREE.MeshStandardMaterial({ color: 0xB8860B, roughness: 0.5, metalness: 0.6, flatShading: true })  // Xira tilla/Zang
+        ];
+
+        let gameActive = false;
+        let startTime = 0;
+        let currentTime = 0;
+        let speed = 50;
+        let spawnRate = 0.8;
+        let timeSinceLastSpawn = 0;
+
+        // Boshqaruv (Klaviatura)
+        const keys = { a: false, d: false, ArrowLeft: false, ArrowRight: false, ' ': false };
+        window.addEventListener('keydown', e => { if(keys.hasOwnProperty(e.key)) keys[e.key] = true; });
+        window.addEventListener('keyup', e => { if(keys.hasOwnProperty(e.key)) keys[e.key] = false; });
+
+        // Boshqaruv (Sensorli telefon)
+        let touchStartX = 0;
+        let touchStartY = 0;
+        let touchCurrentX = 0;
+
+        window.addEventListener('touchstart', e => {
+            touchStartX = e.touches[0].clientX;
+            touchStartY = e.touches[0].clientY;
+            touchCurrentX = touchStartX;
+        }, { passive: false });
+
+        window.addEventListener('touchmove', e => {
+            e.preventDefault(); // Ekranni bloklash
+            const currentX = e.touches[0].clientX;
+            const currentY = e.touches[0].clientY;
+            
+            // Gorizontal harakatlanish (Surish masofasiga qarab kema suriladi)
+            const dx = currentX - touchCurrentX;
+            player.position.x += dx * 0.08;
+            
+            // Vertikal (Tepaga surish sakrash uchun)
+            const dy = currentY - touchStartY;
+            if (dy < -40 && isGrounded) {
+                playerVelocityY = jumpStrength;
+                isGrounded = false;
+                touchStartY = currentY; // Qayta sakramasligi uchun markazni yangilaymiz
+            }
+            
+            touchCurrentX = currentX;
+        }, { passive: false });
+
+        // FIZIKA VA SAKRASH
+        let playerVelocityY = 0;
+        const gravity = -45; // Kuchli gravitatsiya
+        const jumpStrength = 18;
+        let isGrounded = true;
+
+        // UI Elementlari
+        const timeEl = document.getElementById('time');
+        const gameOverScreen = document.getElementById('game-over');
+        const finalTimeEl = document.getElementById('final-time');
+        const startScreen = document.getElementById('start-screen');
+
+        document.getElementById('start-btn').addEventListener('click', startGame);
+        document.getElementById('restart-btn').addEventListener('click', startGame);
+
+        function spawnObstacle() {
+            const geo = obstacleGeometries[Math.floor(Math.random() * obstacleGeometries.length)];
+            const mat = obstacleMaterials[Math.floor(Math.random() * obstacleMaterials.length)];
+            const obs = new THREE.Mesh(geo, mat);
+            
+            // X o'qi bo'ylab -25 dan 25 gacha random pozitsiya
+            const lane = (Math.random() - 0.5) * 50; 
+            
+            // Silindr bo'lsa tikka qilib qo'yamiz, boshqalar markazdan
+            if(geo instanceof THREE.CylinderGeometry) {
+                obs.position.set(lane, 2, -150);
+            } else {
+                obs.position.set(lane, Math.random() * 2 + 1.5, -150);
+            }
+            
+            // Random aylanish qiymatlari
+            obs.userData = {
+                rotX: (Math.random() - 0.5) * 5,
+                rotY: (Math.random() - 0.5) * 5,
+                rotZ: (Math.random() - 0.5) * 5
+            };
+
+            obs.castShadow = true;
+            obs.receiveShadow = true;
+            
+            scene.add(obs);
+            obstacles.push(obs);
+        }
+
+        const clock = new THREE.Clock();
+
+        function startGame() {
+            startScreen.style.display = 'none';
+            gameOverScreen.style.display = 'none';
+            gameActive = true;
+            startTime = Date.now();
+            speed = 60; // Boshlang'ich tezlik (juda tez)
+            spawnRate = 0.5; // Dushman chiqish oralig'i (soniya)
+            timeSinceLastSpawn = 0;
+            
+            player.position.set(0, 1.2, 0);
+            playerVelocityY = 0;
+            isGrounded = true;
+            
+            // Eski to'siqlarni tozalash
+            obstacles.forEach(obs => scene.remove(obs));
+            obstacles.length = 0;
+            
+            clock.start();
+            animate();
+        }
+
+        function animate() {
+            if (!gameActive) return;
+            requestAnimationFrame(animate);
+            
+            const delta = clock.getDelta();
+            
+            // Vaqtni hisoblash
+            currentTime = (Date.now() - startTime) / 1000;
+            timeEl.innerText = currentTime.toFixed(1);
+            
+            // Qiyinchilik ortishi
+            speed = 60 + currentTime * 2.5; // Tezlik qattiq oshadi
+            spawnRate = Math.max(0.12, 0.5 - currentTime * 0.008);
+            
+            // O'yinchi harakatlanishi (Klaviatura bilan)
+            const moveSpeed = 35;
+            if (keys['a'] || keys['ArrowLeft']) player.position.x -= moveSpeed * delta;
+            if (keys['d'] || keys['ArrowRight']) player.position.x += moveSpeed * delta;
+            
+            // Yo'ldan chiqib ketmaslik uchun
+            player.position.x = Math.max(-28, Math.min(28, player.position.x));
+            
+            // Sakrash mantiq
+            if (keys[' '] && isGrounded) {
+                playerVelocityY = jumpStrength;
+                isGrounded = false;
+            }
+            
+            playerVelocityY += gravity * delta;
+            player.position.y += playerVelocityY * delta;
+            
+            if (player.position.y <= 1.2) {
+                player.position.y = 1.2;
+                playerVelocityY = 0;
+                isGrounded = true;
+            }
+            
+            // O'yinchi aylanishi (g'ildirash effekti)
+            if(isGrounded) {
+                player.rotation.x -= speed * delta * 0.2;
+            } else {
+                player.rotation.x -= speed * delta * 0.4;
+                player.rotation.y += delta * 2;
+            }
+            
+            // To'siqlarni yaratish
+            timeSinceLastSpawn += delta;
+            if (timeSinceLastSpawn >= spawnRate) {
+                spawnObstacle();
+                timeSinceLastSpawn = 0; // reset
+            }
+            
+            // To'qnashuvni aniqlash uchun O'yinchi Hitbox'i
+            const playerBox = new THREE.Box3().setFromObject(player);
+            playerBox.expandByScalar(-0.3); // Kichraytiramiz ozgina (fair play)
+            
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                const obs = obstacles[i];
+                
+                // To'siq biz tomonga keladi
+                obs.position.z += speed * delta;
+                
+                // To'siqlar aylanishi
+                obs.rotation.x += obs.userData.rotX * delta;
+                obs.rotation.y += obs.userData.rotY * delta;
+                obs.rotation.z += obs.userData.rotZ * delta;
+                
+                // To'qnashuvni tekshirish
+                const obsBox = new THREE.Box3().setFromObject(obs);
+                obsBox.expandByScalar(-0.3);
+                
+                if (playerBox.intersectsBox(obsBox)) {
+                    // YUTQAZDI
+                    gameActive = false;
+                    finalTimeEl.innerText = currentTime.toFixed(1);
+                    gameOverScreen.style.display = 'flex';
+                    return;
+                }
+                
+                // Orqada qolgan to'siqlarni o'chirish
+                if (obs.position.z > 15) {
+                    scene.remove(obs);
+                    obstacles.splice(i, 1);
+                }
+            }
+            
+            renderer.render(scene, camera);
+        }
+
+        // Oyna o'lchami o'zgarganda kamerani to'g'rilash
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Boshlashdan oldin bitta kadr chizish (qop-qora bo'lib turmasligi uchun)
+        renderer.render(scene, camera);
+    </script>
+</body>
+</html>
